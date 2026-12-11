@@ -1,0 +1,30 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<div style="display:flex;gap:2rem;flex-wrap:wrap">
+  <div>
+    <h2>Published (public site)</h2>
+    <p>Students placed: <strong>{{ public.total_students }}</strong><br>
+       Companies: <strong>{{ public.total_companies }}</strong></p>
+    <table><tr><th>Course</th><th>Published</th></tr>
+      {% for r in public.by_course %}<tr><td>{{ r.course }}</td><td>{{ r.count }}</td></tr>{% empty %}<tr><td colspan="2">None yet</td></tr>{% endfor %}
+    </table>
+  </div>
+  <div>
+    <h2>All records by status</h2>
+    <table><tr><th>Status</th><th>Count</th></tr>
+      {% for r in by_status %}<tr><td>{{ r.status }}</td><td>{{ r.count }}</td></tr>{% empty %}<tr><td colspan="2">None yet</td></tr>{% endfor %}
+    </table>
+    <h2>All records by year</h2>
+    <table><tr><th>Year</th><th>Count</th></tr>
+      {% for r in by_year %}<tr><td>{{ r.placement_year }}</td><td>{{ r.count }}</td></tr>{% empty %}<tr><td colspan="2">None yet</td></tr>{% endfor %}
+    </table>
+  </div>
+  <div>
+    <h2>Top companies (approved)</h2>
+    <table><tr><th>Company</th><th>Count</th></tr>
+      {% for r in top_companies %}<tr><td>{{ r.company }}</td><td>{{ r.count }}</td></tr>{% empty %}<tr><td colspan="2">None yet</td></tr>{% endfor %}
+    </table>
+  </div>
+</div>
+<p><a href="{% url 'admin:placements_placement_changelist' %}">&larr; Back to records</a></p>
+{% endblock %}
