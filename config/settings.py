@@ -24,7 +24,10 @@ if (BASE_DIR / '.env').exists():
     for line in (BASE_DIR / '.env').read_text(encoding='utf-8-sig').splitlines():
         key, sep, value = line.partition('=')
         if sep and not key.lstrip().startswith('#'):
-            os.environ.setdefault(key.strip(), value.strip())
+            val = value.strip()
+            if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
+                val = val[1:-1]
+            os.environ.setdefault(key.strip(), val)
 
 
 # Quick-start development settings - unsuitable for production
