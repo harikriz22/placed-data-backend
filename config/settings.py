@@ -13,20 +13,44 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 import os
 from pathlib import Path
 
+import dj_database_url
+from django.core.exceptions import ImproperlyConfigured
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Optional backend/.env with KEY=value lines (see .env.example). Real environment variables win.
+if (BASE_DIR / '.env').exists():
+    for line in (BASE_DIR / '.env').read_text(encoding='utf-8-sig').splitlines():
+        key, sep, value = line.partition('=')
+        if sep and not key.lstrip().startswith('#'):
+            os.environ.setdefault(key.strip(), value.strip())
 
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', 'dev-only-insecure-key-change-me')
-
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.environ.get('DJANGO_DEBUG', '1') == '1'
 
-ALLOWED_HOSTS = os.environ.get('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
+# SECURITY WARNING: keep the secret key used in production secret!
+SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY') or ('dev-only-insecure-key-change-me' if DEBUG else '')
+if not SECRET_KEY:
+    raise ImproperlyConfigured('Set DJANGO_SECRET_KEY when DJANGO_DEBUG=0.')
+
+# Render sets RENDER_EXTERNAL_HOSTNAME to the service's own address.
+ALLOWED_HOSTS = (os.environ.get('DJANGO_ALLOWED_HOSTS') or os.environ.get('RENDER_EXTERNAL_HOSTNAME')
+                 or 'localhost,127.0.0.1').split(',')
+
+# Address of the public site when it is hosted apart from this backend, e.g. https://placements.vercel.app
+FRONTEND_URL = os.environ.get('FRONTEND_URL', '').strip().rstrip('/')
+
+# Online the site must run on HTTPS: login cookies are never sent over plain HTTP.
+SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = not DEBUG
+if not DEBUG:
+    CSRF_TRUSTED_ORIGINS = [f"https://{'*' if h.startswith('.') else ''}{h}" for h in ALLOWED_HOSTS]
+    if FRONTEND_URL:
+        CSRF_TRUSTED_ORIGINS.append(FRONTEND_URL)
 
 
 # Application definition
@@ -44,6 +68,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',  # serves the Django admin's CSS online
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -81,6 +106,39 @@ DATABASES = {
         'NAME': BASE_DIR / 'db.sqlite3',
     }
 }
+if os.environ.get('DATABASE_URL'):  # PostgreSQL online
+    DATABASES['default'] = dj_database_url.config(
+        conn_max_age=300, conn_health_checks=True, disable_server_side_cursors=True)  # Neon's pooler needs the last one
+
+
+AUTHENTICATION_BACKENDS = [
+    'placements.security.LockoutBackend',  # must stay first
+    'django.contrib.auth.backends.ModelBackend',
+]
+
+REST_FRAMEWORK = {
+    # Session only. DRF's default also accepts HTTP Basic, which lets scripts guess passwords on any endpoint.
+    'DEFAULT_AUTHENTICATION_CLASSES': ['rest_framework.authentication.SessionAuthentication'],
+    'DEFAULT_RENDERER_CLASSES': ['rest_framework.renderers.JSONRenderer'],
+    # Per visitor address. Generous because a whole batch can submit from the institute's one connection.
+    'DEFAULT_THROTTLE_RATES': {'submissions': '60/hour', 'register': '20/hour'},
+    # How many proxies sit in front of Django. 0 ignores X-Forwarded-For, which visitors can fake.
+    'NUM_PROXIES': int(os.environ.get('DJANGO_NUM_PROXIES', '0')),
+}
+
+
+# Email. PLACEMENT_HEADS get a message for every student submission.
+PLACEMENT_HEADS = [a.strip() for a in os.environ.get('PLACEMENT_HEADS', '').split(',') if a.strip()]
+EMAIL_HOST = os.environ.get('EMAIL_HOST', '')
+EMAIL_PORT = int(os.environ.get('EMAIL_PORT') or 587)
+EMAIL_USE_SSL = EMAIL_PORT == 465
+EMAIL_USE_TLS = not EMAIL_USE_SSL
+EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '')
+EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
+EMAIL_TIMEOUT = 10
+DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL') or EMAIL_HOST_USER or 'webmaster@localhost'
+# Until a mail server is set, emails are printed in the terminal.
+EMAIL_BACKEND = f"django.core.mail.backends.{'smtp' if EMAIL_HOST else 'console'}.EmailBackend"
 
 
 # Password validation
@@ -118,6 +176,7 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/5.2/howto/static-files/
 
 STATIC_URL = 'static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'  # filled by collectstatic
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
@@ -126,4 +185,19 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 MEDIA_URL = 'media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+if os.environ.get('S3_BUCKET'):  # photos in a private S3-compatible bucket instead of MEDIA_ROOT
+    STORAGES = {
+        'default': {
+            'BACKEND': 'placements.storage.PrivateS3Storage',
+            'OPTIONS': {
+                'bucket_name': os.environ['S3_BUCKET'],
+                'endpoint_url': os.environ['S3_ENDPOINT_URL'],
+                'access_key': os.environ['S3_ACCESS_KEY_ID'],
+                'secret_key': os.environ['S3_SECRET_ACCESS_KEY'],
+                'region_name': os.environ.get('S3_REGION', 'auto'),
+                'querystring_expire': 300,  # seconds a photo link works
+            },
+        },
+        'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+    }
 DATA_UPLOAD_MAX_MEMORY_SIZE = 6 * 1024 * 1024

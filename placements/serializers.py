@@ -3,9 +3,8 @@ import re
 from django.db.models import Q
 from rest_framework import serializers
 
-from .models import Placement
-
-MAX_PHOTO_BYTES = 5 * 1024 * 1024
+from .models import Placement, StaffAccount
+from .security import clean_photo
 
 
 class PlacementChecks(serializers.ModelSerializer):
@@ -16,9 +15,10 @@ class PlacementChecks(serializers.ModelSerializer):
         return value
 
     def validate_photo(self, value):
-        if value.size > MAX_PHOTO_BYTES:
-            raise serializers.ValidationError("Photo must be 5 MB or smaller.")
-        return value
+        return clean_photo(value)
+
+    def validate_marketing_photo(self, value):
+        return clean_photo(value) if value else value
 
 
 class SubmissionSerializer(PlacementChecks):
@@ -27,9 +27,10 @@ class SubmissionSerializer(PlacementChecks):
         fields = [
             "full_name", "contact_number", "email", "course", "qualification", "college",
             "placement_type", "company", "designation", "placement_month", "placement_year",
-            "job_location", "joining_date", "photo", "consent", "declaration", "testimonial",
-            "linkedin", "instagram",
+            "job_location", "joining_date", "photo", "declaration", "testimonial",
+            "linkedin", "instagram", "package",
         ]
+        extra_kwargs = {"testimonial": {"max_length": 500}, "package": {"max_length": 40}}  # same limit as the form
 
     def validate_declaration(self, value):
         if not value:
@@ -50,7 +51,7 @@ class SubmissionSerializer(PlacementChecks):
 class PublicPlacementSerializer(serializers.ModelSerializer):
     # Explicit field list: never add email, contact_number or other private fields here.
     month_name = serializers.CharField(source="get_placement_month_display")
-    photo = serializers.CharField(source="photo.url")  # relative URL, works behind any host/proxy
+    photo = serializers.SerializerMethodField()
 
     class Meta:
         model = Placement
@@ -59,6 +60,9 @@ class PublicPlacementSerializer(serializers.ModelSerializer):
             "company", "designation", "placement_month", "month_name", "placement_year",
             "photo", "testimonial",
         ]
+
+    def get_photo(self, obj):
+        return obj.photo.url if obj.photo else ""  # relative URL, works behind any host/proxy; imported records may have none
 
 
 class StaffPlacementSerializer(PlacementChecks):
@@ -70,23 +74,43 @@ class StaffPlacementSerializer(PlacementChecks):
         model = Placement
         fields = "__all__"
         read_only_fields = ["declaration", "created_by", "created_at", "updated_at"]
+        # The team's sheet does not have these, so an imported record must be editable without them.
+        extra_kwargs = {f: {"required": False, "allow_blank": True} for f in ["email", "placement_type", "job_location"]}
 
     def to_representation(self, obj):
         data = super().to_representation(obj)
         data["photo"] = obj.photo.url if obj.photo else ""  # relative URL, like the public API
-        return data
-
-    def validate(self, data):
-        get = lambda k: data.get(k, getattr(self.instance, k, None))
-        # Same rule as Django admin: only approved, consented records can go live.
-        if get("is_published") and (get("status") != Placement.Status.APPROVED or not get("consent")):
-            raise serializers.ValidationError(
-                {"is_published": ["Only approved records with student consent can be published."]})
+        data["marketing_photo"] = obj.marketing_photo.url if obj.marketing_photo else ""
         return data
 
     def update(self, instance, validated_data):
-        old = instance.photo.name if "photo" in validated_data else None
+        old_photo = instance.photo.name if "photo" in validated_data else None
+        old_marketing = instance.marketing_photo.name if "marketing_photo" in validated_data else None
         instance = super().update(instance, validated_data)
-        if old and old != instance.photo.name:
-            instance.photo.storage.delete(old)  # don't leave the replaced photo reachable
+        if old_photo and old_photo != instance.photo.name:
+            instance.photo.storage.delete(old_photo)  # don't leave the replaced photo reachable
+        if old_marketing and old_marketing != (instance.marketing_photo.name if instance.marketing_photo else None):
+            instance.marketing_photo.storage.delete(old_marketing)
         return instance
+
+
+class PlacementImportSerializer(StaffPlacementSerializer):
+    class Meta(StaffPlacementSerializer.Meta):
+        # Old sheets have gaps. Name, month and year are needed; the rest can be completed later.
+        extra_kwargs = {**StaffPlacementSerializer.Meta.extra_kwargs, **{f: {"required": False} for f in [
+            "contact_number", "course", "qualification", "college", "company", "designation", "photo"]}}
+
+
+class StaffAccountSerializer(serializers.ModelSerializer):
+    username = serializers.CharField(source="user.username", read_only=True)
+    email = serializers.EmailField(source="user.email", read_only=True)
+    is_active = serializers.BooleanField(source="user.is_active", read_only=True)
+    is_superuser = serializers.BooleanField(source="user.is_superuser", read_only=True)
+    status_label = serializers.CharField(source="get_status_display", read_only=True)
+
+    class Meta:
+        model = StaffAccount
+        fields = [
+            "id", "full_name", "username", "email", "status", "status_label",
+            "reviewed_by", "reviewed_at", "created_at", "is_active", "is_superuser",
+        ]
