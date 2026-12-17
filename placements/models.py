@@ -6,7 +6,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
-
+ 
 COURSES = [
     "Digital Marketing", "UIUX", "Cyber Security", "MernStack", "Flutter",
     "Java", "Software Testing", "Python Django", "DevOps", "Python Data Science",
@@ -43,8 +43,10 @@ class Placement(models.Model):
     # Section 1: student information
     full_name = models.CharField(max_length=120)
     contact_number = models.CharField(max_length=20)
-    email = models.EmailField()
+    email = models.EmailField(blank=True, default="")
     course = models.CharField(max_length=40, choices=[(c, c) for c in COURSES])
+    batch_name = models.CharField("Batch Name", max_length=120, blank=True, default="")
+    trainer_name = models.CharField("Trainer Name", max_length=120, blank=True, default="")
     qualification = models.CharField("Educational qualification", max_length=120)
     college = models.CharField("College / University", max_length=200)
 
@@ -74,7 +76,7 @@ class Placement(models.Model):
     # No longer shown anywhere; the column stays so old values are not lost.
     photo_eta = models.CharField("Photo to be ETA", max_length=60, blank=True)
     placed_by_tmz = models.CharField("Placement by TMZ", max_length=150, blank=True, default="")
-    package = models.CharField(max_length=200, blank=True, help_text="e.g. 4.5 LPA")
+    package = models.CharField(max_length=200, blank=True, help_text="Package amount or N/A if not applicable.")
     journey_poster = models.TextField("Journey poster", blank=True, help_text="Journey poster text or link.")
     # No longer shown: a design counts as completed once it is uploaded (marketing_photo).
     design_completed = models.BooleanField("Completed design", default=False)

@@ -18,7 +18,7 @@ from .views import is_user_admin
 
 CSV_FIELDS = [
     "id", "full_name", "contact_number", "email", "placement_month", "placement_year", "company",
-    "designation", "course", "qualification", "college", "photo", "photo_link", "status",
+    "designation", "course", "batch_name", "trainer_name", "qualification", "college", "photo", "photo_link", "status",
     "marketing_verified", "placed_by_tmz", "package", "journey_poster",
     "marketing_photo", "community_shared", "created_by", "linkedin", "instagram",
     "placement_type", "job_location", "joining_date", "consent", "is_published", "created_at",
@@ -57,11 +57,11 @@ class PlacementAdmin(admin.ModelAdmin):
     list_filter = ["status", "is_published", "consent", "placement_year", "placement_month",
                    "course", "placement_type", "company", "marketing_verified",
                    "community_shared"]
-    search_fields = ["full_name", "company", "email", "contact_number", "college"]
+    search_fields = ["full_name", "company", "email", "contact_number", "college", "batch_name", "trainer_name"]
     readonly_fields = ["photo_preview", "created_by", "created_at", "updated_at"]
     actions = ["approve", "reject", "publish", "unpublish", "export_csv"]
     fieldsets = [
-        ("Student", {"fields": ["full_name", "contact_number", "email", "course", "qualification", "college"]}),
+        ("Student", {"fields": ["full_name", "contact_number", "email", "course", "batch_name", "trainer_name", "qualification", "college"]}),
         ("Placement", {"fields": ["placement_type", "company", "designation", "placement_month",
                                   "placement_year", "job_location", "joining_date"]}),
         ("Photo & consent", {"fields": ["photo", "photo_preview", "consent", "declaration", "testimonial",

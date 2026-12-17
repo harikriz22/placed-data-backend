@@ -60,10 +60,11 @@ class PortalTests(TestCase):
         Placement.objects.all().delete()  # bulk delete, like the admin action
         self.assertFalse(storage.exists(name))
 
-    def test_duplicate_email_or_contact_rejected(self):
-        self.assertEqual(self.submit().status_code, 201)
-        self.assertEqual(self.submit(contact_number="1111111111").status_code, 400)  # same email
-        self.assertEqual(self.submit(email="other@example.com").status_code, 400)  # same contact
+    def test_duplicate_contact_rejected(self):
+        self.assertEqual(self.submit(batch_name="Batch A", trainer_name="John").status_code, 201)
+        self.assertEqual(self.submit().status_code, 400)  # same contact
+        p = Placement.objects.get()
+        self.assertEqual((p.batch_name, p.trainer_name), ("Batch A", "John"))
 
     def test_contact_number_validated_server_side(self):
         self.assertEqual(self.submit(contact_number="call me maybe").status_code, 400)
@@ -77,7 +78,7 @@ class PortalTests(TestCase):
             ("approved", False, True), ("approved", True, False),
         ]):
             self.submit(email=f"s{i}@x.com", contact_number=f"900000000{i}", full_name=f"S{i}")
-            Placement.objects.filter(email=f"s{i}@x.com").update(status=status, is_published=pub, consent=consent)
+            Placement.objects.filter(contact_number=f"900000000{i}").update(status=status, is_published=pub, consent=consent)
         rows = self.client.get("/api/placements/").json()
         self.assertEqual([r["full_name"] for r in rows], ["S0"])
         self.assertNotIn("email", rows[0])
@@ -153,7 +154,7 @@ class PortalTests(TestCase):
         del data["consent"]
         r = self.client.post("/api/submissions/", data)
         self.assertEqual(r.status_code, 201, r.content)
-        p = Placement.objects.get(email="noconsent@example.com")
+        p = Placement.objects.get(contact_number="6666666666")
         self.assertTrue(p.consent)
 
         staff = User.objects.create_user("hr2", password="x", is_staff=True)

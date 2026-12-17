@@ -37,6 +37,8 @@ HEADINGS = {
     "designation": ["designation", "designationjobrole", "designationorrole", "designationrole", "jobrole", "role",
                     "designationorpositionorroleorjobrole"],
     "course": ["course", "courseattechmindz", "courseattmz"],
+    "batch_name": ["batchname", "batch"],
+    "trainer_name": ["trainername", "trainer"],
     "qualification": ["qualification", "educationalqualification", "educationqualification",
                       "educationqualificationfromcollege"],
     "college": ["college", "collegename", "collegeuniversity"],

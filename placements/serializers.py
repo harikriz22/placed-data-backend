@@ -25,7 +25,8 @@ class SubmissionSerializer(PlacementChecks):
     class Meta:
         model = Placement
         fields = [
-            "full_name", "contact_number", "email", "course", "qualification", "college",
+            "full_name", "contact_number", "course", "batch_name", "trainer_name",
+            "qualification", "college",
             "placement_type", "company", "designation", "placement_month", "placement_year",
             "job_location", "joining_date", "photo", "declaration", "testimonial",
             "linkedin", "instagram", "package",
@@ -38,12 +39,10 @@ class SubmissionSerializer(PlacementChecks):
         return value
 
     def validate(self, data):
-        dup = Placement.objects.filter(
-            Q(email__iexact=data["email"]) | Q(contact_number=data["contact_number"])
-        ).exclude(status=Placement.Status.REJECTED)
+        dup = Placement.objects.filter(contact_number=data["contact_number"]).exclude(status=Placement.Status.REJECTED)
         if dup.exists():
             raise serializers.ValidationError(
-                "A submission with this email or contact number already exists. "
+                "A submission with this contact number already exists. "
                 "Please contact the Placement Department to update it.")
         return data
 
